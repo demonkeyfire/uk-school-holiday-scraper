@@ -32,6 +32,7 @@ from scrapers.authorities.src042_knowsley                       import scrape_kn
 from scrapers.authorities.src043_lancashire                     import scrape_lancashire
 from scrapers.authorities.src044_leeds                          import scrape_leeds
 from scrapers.authorities.src046_lincolnshire                   import scrape_lincolnshire
+from scrapers.authorities.src047_liverpool                      import scrape_liverpool
 from scrapers.authorities.src058_northern_ireland               import scrape_northern_ireland
 from scrapers.authorities.src209_wales                          import scrape_wales
 from scrapers.source_config                                     import SourceBlockedError, SourceNoDataError, get_source_url
@@ -63,6 +64,7 @@ SCRAPERS = {"SRC001": scrape_aberdeenshire
            ,"SRC043": scrape_lancashire
            ,"SRC044": scrape_leeds
            ,"SRC046": scrape_lincolnshire
+           ,"SRC047": scrape_liverpool
            ,"SRC058": scrape_northern_ireland
            ,"SRC209": scrape_wales}
 
