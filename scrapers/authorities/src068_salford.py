@@ -3,13 +3,10 @@
 
 # Retrieve Salford school term dates, half-term holidays and bank holidays.
 #
-# The page contains multiple academic years, each organised into
-# Autumn, Spring and Summer terms.
+# The page contains academic-year headings, followed by term headings
+# and list items containing individual event paragraphs.
 #
-# Each term contains list items for opening dates, half-term dates,
-# closing dates and, where applicable, bank holidays.
-#
-# Output is one row per published event, retaining the original date wording.
+# Output is one row per event, retaining the original date wording.
 
 
 # --------------------------------------------- Imports ---------------------------------------------
@@ -40,8 +37,7 @@ TIMEOUT = 30
 
 def normalise_academic_year(text):
     """
-    Convert labels such as:
-        School year 2026 to 2027
+    Convert labels such as 'School year 2026 to 2027'
     into YYYY/YY format.
     """
     match = re.search(
@@ -62,27 +58,12 @@ def normalise_academic_year(text):
     return f"{start_year}/{str(end_year)[-2:]}"
 
 
-def get_direct_text(element):
-    """
-    Retrieve only the text directly belonging to an element,
-    excluding text inside nested child elements.
-
-    This avoids combining a term heading list item with all
-    of its nested event list items.
-    """
-    return " ".join(
-        str(text).strip()
-        for text in element.find_all(string=True, recursive=False)
-        if str(text).strip()
-    ).strip()
-
-
 def identify_term(text):
     """
     Identify Autumn, Spring or Summer term headings.
     """
-    match = re.search(
-        r"\b(Autumn|Spring|Summer)\s+term\b",
+    match = re.match(
+        r"^(Autumn|Spring|Summer)\s+term\b",
         text,
         flags=re.IGNORECASE
     )
@@ -93,10 +74,12 @@ def identify_term(text):
     return None
 
 
-def parse_event(text, current_term):
+def extract_event(text, current_term):
     """
-    Identify the event type and retain its published date wording.
+    Convert an individual event paragraph into an event record.
     """
+    text = text.replace("\xa0", " ").strip()
+
     match = re.match(
         r"^(Opens|Half\s+term|Closes(?:\s+on)?|Bank\s+holidays?)"
         r"\s*:\s*(.+)$",
@@ -107,20 +90,23 @@ def parse_event(text, current_term):
     if not match:
         return None
 
-    event_type = match.group(1).lower()
+    event_type = re.sub(r"\s+", " ", match.group(1).lower())
     raw_date_text = match.group(2).strip()
 
     if event_type == "opens":
-        event_name = f"{current_term} Term - Opens"
+        event_name = f"{current_term} Term - Term Starts"
 
-    elif event_type.startswith("half"):
+    elif event_type == "half term":
         event_name = f"{current_term} Term - Half Term"
 
     elif event_type.startswith("closes"):
-        event_name = f"{current_term} Term - Closes"
+        event_name = f"{current_term} Term - Term Ends"
+
+    elif event_type.startswith("bank holiday"):
+        event_name = f"{current_term} Term - Bank Holidays"
 
     else:
-        event_name = f"{current_term} Term - Bank Holidays"
+        return None
 
     return {
         "EVENT_NAME": event_name,
@@ -148,32 +134,27 @@ def scrape_salford():
     current_term = None
     date_scraped = date.today()
 
-    for element in soup.find_all(["h2", "h3", "h4", "li"]):
+    # Process the page in document order.
+    for element in soup.find_all(["h2", "p"]):
+
+        text = element.get_text(" ", strip=True)
+        text = text.replace("\xa0", " ").strip()
+
+        if not text:
+            continue
 
         # Academic-year headings.
-        if element.name in ["h2", "h3", "h4"]:
+        if element.name == "h2":
 
-            heading_text = element.get_text(" ", strip=True)
-
-            academic_year = normalise_academic_year(heading_text)
-
-            if academic_year:
-                current_academic_year = academic_year
-                current_term = None
+            current_academic_year = normalise_academic_year(text)
+            current_term = None
 
             continue
 
         if not current_academic_year:
             continue
 
-        # Use direct text to distinguish term headings from
-        # nested event list items.
-        text = get_direct_text(element)
-
-        if not text:
-            continue
-
-        # Term heading, e.g. "Autumn term 2026".
+        # Term headings.
         term_name = identify_term(text)
 
         if term_name:
@@ -183,8 +164,11 @@ def scrape_salford():
         if not current_term:
             continue
 
-        # Extract event details.
-        event = parse_event(text, current_term)
+        # Ignore paragraphs outside event list items.
+        if element.find_parent("li") is None:
+            continue
+
+        event = extract_event(text, current_term)
 
         if event is None:
             continue
@@ -201,7 +185,7 @@ def scrape_salford():
     if not records:
         raise ValueError(
             "No school date records were extracted. "
-            "Check the academic-year headings and nested list structure."
+            "Check the academic-year headings and event paragraphs."
         )
 
     results = pd.DataFrame(
