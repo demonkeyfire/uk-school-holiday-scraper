@@ -1,15 +1,17 @@
 
 # -------------------------------------------- Overview --------------------------------------------
 
-# Retrieve Northern Ireland school-holiday rows from the published page. The output is one row per
-# event and academic year, retaining the source's page order and unparsed date text.
+# Retrieve Northern Ireland school holiday and term-date rows from the
+# Department of Education website.
+#
+# The page is organised by academic year, with a table of events beneath
+# each academic-year heading. The scraper retains the original date wording.
 
 
-
-# --------------------------------------------- Imports --------------------------------------------
+# --------------------------------------------- Imports ---------------------------------------------
 
 import re
-from datetime import datetime, timezone
+from datetime import date
 
 import pandas as pd
 import requests
@@ -18,110 +20,171 @@ from bs4 import BeautifulSoup
 from scrapers.source_config import get_source_url
 
 
+# ---------------------------------------------- Config ---------------------------------------------
 
-# --------------------------------------------- Input ----------------------------------------------
-
-# Identify the source using its unique ID in the central sources.csv register.
 SOURCE_ID = "SRC058"
+AUTHORITY = "Northern Ireland"
 
-# Define the request headers used when retrieving the published page.
-HEADERS = {"User-Agent": "SchoolHolidayResearch/1.0"}
+HEADERS = {
+    "User-Agent": "SchoolHolidayResearch/1.0"
+}
 
-# Keep the extracted column order explicit so an empty result still has a stable schema.
-OUTPUT_COLUMNS = ("SOURCE_ID"
-                 ,"ACADEMIC_YEAR"
-                 ,"EVENT_NAME"
-                 ,"RAW_DATE_TEXT"
-                 ,"DATE_SCRAPED")
+TIMEOUT = 30
 
 
+# --------------------------------------------- Helpers ---------------------------------------------
 
-# ------------------------------------------- Main Code --------------------------------------------
+def normalise_academic_year(text):
+    """
+    Convert a heading such as 'School holidays 2026 / 2027'
+    into the format 2026/27.
+    """
+    match = re.search(
+        r"School holidays\s+(\d{4})\s*/\s*(\d{4})",
+        text,
+        flags=re.IGNORECASE
+    )
 
-# Request the official page and parse each academic-year section's first table, stopping at the next
-# heading so rows are not accidentally attributed to a neighbouring year.
+    if not match:
+        return None
+
+    start_year = int(match.group(1))
+    end_year = int(match.group(2))
+
+    if end_year != start_year + 1:
+        return None
+
+    return f"{start_year}/{str(end_year)[-2:]}"
+
+
+def get_year_table(heading):
+    """
+    Find the first table following an academic-year heading,
+    stopping if another heading is encountered first.
+    """
+    for element in heading.find_all_next(["h2", "h3", "h4", "table"]):
+
+        if element.name == "table":
+            return element
+
+        # A new heading means the current section has no table.
+        if normalise_academic_year(element.get_text(" ", strip=True)):
+            break
+
+    return None
+
+
+def extract_table_events(table):
+    """
+    Extract event names and raw date text from a year table.
+    """
+    events = []
+
+    for row in table.find_all("tr"):
+
+        cells = row.find_all(["th", "td"])
+
+        if len(cells) < 2:
+            continue
+
+        event_name = cells[0].get_text(" ", strip=True)
+        raw_date_text = cells[1].get_text(" ", strip=True)
+
+        if not event_name or not raw_date_text:
+            continue
+
+        # Skip table header rows.
+        if event_name.strip().lower() in {"event", "holiday", "occasion"}:
+            continue
+
+        if raw_date_text.strip().lower() in {"date", "dates"}:
+            continue
+
+        events.append({
+            "EVENT_NAME": event_name,
+            "RAW_DATE_TEXT": raw_date_text
+        })
+
+    return events
+
+
+# --------------------------------------------- Scraper ---------------------------------------------
+
 def scrape_northern_ireland():
 
-    """
-    Return raw school-holiday event rows from the Northern Ireland source page.
+    url = get_source_url(SOURCE_ID)
 
-    The source URL is retrieved from the central sources.csv register using SOURCE_ID.
-
-    This scraper preserves the published ordering and raw date text, leaving all date parsing to the
-    downstream normalisation step.
-
-    Returns
-    -------
-    pd.DataFrame
-        One row per event and academic year, with columns:
-            SOURCE_ID
-            ACADEMIC_YEAR
-            EVENT_NAME
-            RAW_DATE_TEXT
-            DATE_SCRAPED
-    """
-
-    # Retrieve the source metadata, including its URL, from the central source register.
-    source_url = get_source_url(SOURCE_ID)
-
-    # Retrieve the official page.
-    response = requests.get(source_url
-                           ,headers = HEADERS
-                           ,timeout = 30)
+    response = requests.get(
+        url,
+        headers=HEADERS,
+        timeout=TIMEOUT
+    )
     response.raise_for_status()
 
-    # Parse the returned HTML content.
-    soup = BeautifulSoup(response.content
-                        ,"html.parser")
-    records = []
+    soup = BeautifulSoup(response.text, "html.parser")
 
-    # Identify headings containing academic-year labels.
-    year_pattern = re.compile(r"School holidays\s+(\d{4})\s*/\s*(\d{4})"
-                             ,re.IGNORECASE)
-    headings = soup.find_all(re.compile(r"^h[1-6]$"))
+    records = []
+    date_scraped = date.today()
+
+    headings = soup.find_all(["h2", "h3", "h4"])
 
     for heading in headings:
-        match = year_pattern.search(heading.get_text(" ", strip = True))
-        if match is None:
+
+        heading_text = heading.get_text(" ", strip=True)
+        academic_year = normalise_academic_year(heading_text)
+
+        if not academic_year:
             continue
 
-        academic_year = f"{match.group(1)}/{match.group(2)}"
-        table = None
+        table = get_year_table(heading)
 
-        # Locate the first table within the current academic-year section.
-        for element in heading.next_elements:
-            element_name = getattr(element, "name", None)
-
-            if element_name is not None and re.fullmatch(r"h[1-6]", element_name):
-                break
-
-            if element_name == "table":
-                table = element
-                break
-
-        # Report and skip a year section without a table so source-page layout changes are visible.
         if table is None:
-            print(f"No table found: {academic_year}")
-            continue
+            raise ValueError(
+                f"No table found for academic year {academic_year}"
+            )
 
-        # Extract event names and their corresponding raw date text.
-        for row in table.find_all("tr"):
-            cells = row.find_all(["td", "th"])
-            if len(cells) < 2:
-                continue
+        events = extract_table_events(table)
 
-            event = cells[0].get_text(" ", strip = True)
-            raw_dates = cells[1].get_text(" ", strip = True)
+        if not events:
+            raise ValueError(
+                f"No events extracted for academic year {academic_year}"
+            )
 
-            # Skip table headers and empty rows.
-            if event.lower() == "event" or not event or not raw_dates:
-                continue
+        for event in events:
 
-            records.append({"SOURCE_ID"     : SOURCE_ID
-                           ,"ACADEMIC_YEAR" : academic_year
-                           ,"EVENT_NAME"    : event
-                           ,"RAW_DATE_TEXT" : raw_dates
-                           ,"DATE_SCRAPED"  : datetime.now(timezone.utc).date()})
+            records.append({
+                "SOURCE_ID": SOURCE_ID,
+                "ACADEMIC_YEAR": academic_year,
+                "AUTHORITY": AUTHORITY,
+                "EVENT_NAME": event["EVENT_NAME"],
+                "RAW_DATE_TEXT": event["RAW_DATE_TEXT"],
+                "DATE_SCRAPED": date_scraped
+            })
 
-    return pd.DataFrame.from_records(records
-                                    ,columns = OUTPUT_COLUMNS)
+    if not records:
+        raise ValueError(
+            "No academic-year headings or holiday tables were found."
+        )
+
+    results = pd.DataFrame(
+        records,
+        columns=[
+            "SOURCE_ID",
+            "ACADEMIC_YEAR",
+            "AUTHORITY",
+            "EVENT_NAME",
+            "RAW_DATE_TEXT",
+            "DATE_SCRAPED"
+        ]
+    )
+
+    results = results.drop_duplicates(
+        subset=[
+            "SOURCE_ID",
+            "ACADEMIC_YEAR",
+            "EVENT_NAME",
+            "RAW_DATE_TEXT"
+        ]
+    ).reset_index(drop=True)
+
+    return results
