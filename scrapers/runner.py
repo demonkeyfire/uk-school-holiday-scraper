@@ -39,6 +39,7 @@ from scrapers.authorities.src058_northern_ireland               import scrape_no
 from scrapers.authorities.src064_redbridge                      import scrape_redbridge
 from scrapers.authorities.src065_renfrewshire                   import scrape_renfrewshire
 from scrapers.authorities.src066_rhondda_cynon_taf              import scrape_rhondda_cynon_taf
+from scrapers.authorities.src067_rotherham                      import scrape_rotherham
 from scrapers.authorities.src209_wales                          import scrape_wales
 from scrapers.source_config                                     import SourceBlockedError, SourceNoDataError, get_source_url
 
@@ -76,6 +77,7 @@ SCRAPERS = {"SRC001": scrape_aberdeenshire
            ,"SRC064": scrape_redbridge
            ,"SRC065": scrape_renfrewshire
            ,"SRC066": scrape_rhondda_cynon_taf
+           ,"SRC067": scrape_rotherham
            ,"SRC209": scrape_wales}
 
 # Define the columns returned by the authority scrapers.
