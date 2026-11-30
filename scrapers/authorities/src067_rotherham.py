@@ -88,9 +88,18 @@ def get_academic_year_pages(soup, landing_url):
     return year_pages
 
 
+
 def extract_year_events(soup, academic_year):
     """
     Extract term dates and bank holidays from an academic-year page.
+
+    Term paragraphs contain three separate events:
+        Term start date
+        Half-term date range
+        Term end date
+
+    Bank holidays are extracted from list items beneath the
+    Bank Holidays heading.
     """
     events = []
     current_term = None
@@ -99,13 +108,13 @@ def extract_year_events(soup, academic_year):
     for element in soup.find_all(["h2", "h3", "h4", "p", "li"]):
 
         text = element.get_text(" ", strip=True)
+        text = text.replace("\xa0", " ").strip()
 
         if not text:
             continue
 
         if element.name in ["h2", "h3", "h4"]:
 
-            # Stop processing if a different academic year begins.
             heading_year = normalise_academic_year(text)
 
             if heading_year and heading_year != academic_year:
@@ -129,27 +138,69 @@ def extract_year_events(soup, academic_year):
 
             continue
 
-        # Term dates are published in paragraphs with a label and colon.
+        # ------------------------------------------------
+        # Term dates
+        # ------------------------------------------------
+
         if element.name == "p" and current_term:
 
-            match = re.match(
-                r"^(Term Starts|Half Term|Term Ends)\s*:\s*(.+)$",
-                text,
-                flags=re.IGNORECASE
+            # Locate the half-term and term-end labels.
+            markers = list(
+                re.finditer(
+                    r"\b(Half\s*Term|Term\s*Ends?)\s*:",
+                    text,
+                    flags=re.IGNORECASE
+                )
             )
 
-            if not match:
-                continue
+            # Text before the first marker is the term start date.
+            if markers:
+                term_start = text[:markers[0].start()].strip()
 
-            event_type = match.group(1).title()
-            raw_date_text = match.group(2).strip()
+                if term_start:
+                    events.append({
+                        "EVENT_NAME": f"{current_term} Term - Term Starts",
+                        "RAW_DATE_TEXT": term_start
+                    })
 
-            events.append({
-                "EVENT_NAME": f"{current_term} Term - {event_type}",
-                "RAW_DATE_TEXT": raw_date_text
-            })
+                # Extract each labelled date range.
+                for i, marker in enumerate(markers):
 
-        # Bank holidays are published as list items.
+                    start = marker.end()
+
+                    end = (
+                        markers[i + 1].start()
+                        if i + 1 < len(markers)
+                        else len(text)
+                    )
+
+                    raw_date_text = text[start:end].strip()
+
+                    label = marker.group(1).lower()
+
+                    if "half" in label:
+                        event_name = f"{current_term} Term - Half Term"
+                    else:
+                        event_name = f"{current_term} Term - Term Ends"
+
+                    if raw_date_text:
+                        events.append({
+                            "EVENT_NAME": event_name,
+                            "RAW_DATE_TEXT": raw_date_text
+                        })
+
+            else:
+                # Retain an unexpected paragraph rather than silently
+                # discarding it. It can be reviewed during validation.
+                events.append({
+                    "EVENT_NAME": f"{current_term} Term - Unclassified",
+                    "RAW_DATE_TEXT": text
+                })
+
+        # ------------------------------------------------
+        # Bank holidays
+        # ------------------------------------------------
+
         elif element.name == "li" and in_bank_holidays:
 
             match = re.match(
@@ -162,6 +213,13 @@ def extract_year_events(soup, academic_year):
 
             holiday_name = match.group(1).strip()
             raw_date_text = match.group(2).strip()
+
+            # Exclude page-navigation links.
+            if holiday_name.lower() in {
+                "previous page",
+                "next page"
+            }:
+                continue
 
             events.append({
                 "EVENT_NAME": f"Bank Holiday - {holiday_name}",
