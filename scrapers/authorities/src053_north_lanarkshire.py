@@ -2,11 +2,10 @@
 # -------------------------------------------- Overview --------------------------------------------
 
 # Retrieve North Lanarkshire school term dates and holidays.
-# The council page is organised by academic year, month and bullet-pointed events.
+# The page is organised by academic year, month and bullet-pointed events.
 #
-# Output is one row per published bullet point, retaining the original date text.
-# This includes pupil return dates, school closure dates, in-service days,
-# public holidays and holiday periods.
+# Output is one row per published calendar event. Footer navigation and other
+# unrelated page content are excluded.
 
 
 # --------------------------------------------- Input ----------------------------------------------
@@ -23,11 +22,15 @@ from scrapers.source_config import get_source_url
 
 SOURCE_ID = "SRC053"
 
+MONTHS = (
+    "January|February|March|April|May|June|July|August|"
+    "September|October|November|December"
+)
+
 
 # -------------------------------------------- Helpers ---------------------------------------------
 
 def normalise_academic_year(text):
-    """Convert an academic-year heading into YYYY/YY format."""
 
     match = re.search(
         r"\b(20\d{2})\s*[-/]\s*(20\d{2})\b",
@@ -45,15 +48,9 @@ def normalise_academic_year(text):
 
 
 def identify_month_heading(text):
-    """Identify a month heading, including headings spanning two months."""
-
-    months = (
-        "January|February|March|April|May|June|July|August|"
-        "September|October|November|December"
-    )
 
     match = re.fullmatch(
-        rf"\s*({months})(?:\s*[-–]\s*({months}))?"
+        rf"\s*({MONTHS})(?:\s*[-–]\s*({MONTHS}))?"
         rf"(?:\s+\d{{4}})?\s*",
         text,
         flags=re.IGNORECASE,
@@ -62,16 +59,10 @@ def identify_month_heading(text):
     if not match:
         return None
 
-    month = match.group(1).title()
-
-    if match.group(2):
-        month += " - " + match.group(2).title()
-
-    return month
+    return match.group(1).title()
 
 
 def clean_text(element):
-    """Extract and normalise visible text."""
 
     return re.sub(
         r"\s+",
@@ -81,11 +72,6 @@ def clean_text(element):
 
 
 def identify_event_name(text, month):
-    """
-    Assign a descriptive event name using the wording of the bullet point.
-
-    The original bullet text is retained separately in RAW_DATE_TEXT.
-    """
 
     # Use descriptive wording in brackets where available.
     bracket_match = re.search(r"\(([^()]*)\)", text)
@@ -96,7 +82,6 @@ def identify_event_name(text, month):
         if description:
             return f"{month} - {description}"
 
-    # Otherwise classify common event wording.
     patterns = [
         (r"\bschools close\b", "School closure"),
         (r"\bschools return\b", "Pupil return"),
@@ -109,10 +94,17 @@ def identify_event_name(text, month):
     ]
 
     for pattern, label in patterns:
+
         if re.search(pattern, text, flags=re.IGNORECASE):
             return f"{month} - {label}"
 
     return f"{month} - School date"
+
+
+def is_academic_year_heading(text):
+    """Check whether text contains an academic-year heading."""
+
+    return normalise_academic_year(text) is not None
 
 
 # --------------------------------------------- Scraper --------------------------------------------
@@ -133,12 +125,41 @@ def scrape_north_lanarkshire():
     soup = BeautifulSoup(response.text, "html.parser")
 
     records = []
+
     current_academic_year = None
     current_month = None
 
-    # Process academic-year headings, month headings and list items
-    # in their original document order.
-    for element in soup.find_all([
+    # Identify the first academic-year heading.
+    year_headings = []
+
+    for heading in soup.find_all(["h1", "h2", "h3", "h4", "h5", "h6"]):
+
+        heading_text = clean_text(heading)
+
+        if is_academic_year_heading(heading_text):
+            year_headings.append(heading)
+
+    if not year_headings:
+        raise ValueError(
+            "No academic-year headings found on the page."
+        )
+
+    # Use the parent content container of the first year heading.
+    # This avoids extracting unrelated footer navigation.
+    first_heading = year_headings[0]
+
+    content_container = first_heading.find_parent("main")
+
+    if content_container is None:
+        content_container = first_heading.find_parent(
+            ["article", "div"]
+        )
+
+    if content_container is None:
+        content_container = soup
+
+    # Process content in document order.
+    for element in content_container.find_all([
         "h1", "h2", "h3", "h4", "h5", "h6", "li"
     ]):
 
@@ -168,9 +189,12 @@ def scrape_north_lanarkshire():
             if not current_academic_year or not current_month:
                 continue
 
-            # Avoid extracting a parent list item containing nested
-            # list items as well as the individual child events.
+            # Ignore parent list items containing nested list items.
             if element.find("li"):
+                continue
+
+            # Ignore obvious navigation or footer links.
+            if len(text) < 5:
                 continue
 
             event_name = identify_event_name(
@@ -191,8 +215,7 @@ def scrape_north_lanarkshire():
 
     if df.empty:
         raise ValueError(
-            "No events extracted. Check the academic-year headings, "
-            "month headings and list-item structure."
+            "No events extracted. Check the calendar content container."
         )
 
     df = df.drop_duplicates(
