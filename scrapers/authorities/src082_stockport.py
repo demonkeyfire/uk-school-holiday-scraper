@@ -66,21 +66,31 @@ def get_academic_year(text):
     return None
 
 
+
 def discover_year_pages(session, landing_url):
-    """Find academic-year pages linked from the landing page."""
+    """Find academic-year pages and include the landing page itself."""
 
     soup = get_soup(session, landing_url)
 
     year_pages = {}
 
+    # Check the landing page itself for an academic year.
+    page_text = soup.get_text(" ", strip=True)
+
+    landing_year = get_academic_year(
+        page_text
+    )
+
+    if landing_year:
+        year_pages[landing_year] = landing_url
+
+    # Discover additional academic-year pages.
     for link in soup.find_all("a", href=True):
 
         href = link["href"].strip()
         link_text = link.get_text(" ", strip=True)
 
         full_url = urljoin(landing_url, href)
-
-        # Only consider links belonging to the Stockport term-date section.
         path = urlparse(full_url).path.lower()
 
         if "school-term-dates" not in path:
