@@ -86,7 +86,7 @@ from scrapers.authorities.src073_solihull                               import s
 # from scrapers.authorities.src074_somerset                               import scrape_somerset
 # from scrapers.authorities.src075_south_ayrshire                         import scrape_south_ayrshire
 # from scrapers.authorities.src076_south_gloucestershire                  import scrape_south_gloucestershire
-# from scrapers.authorities.src077_south_lanarkshire                      import scrape_south_lanarkshire
+from scrapers.authorities.src077_south_lanarkshire                      import scrape_south_lanarkshire
 # from scrapers.authorities.src078_south_tyneside                         import scrape_south_tyneside
 # from scrapers.authorities.src079_southampton                            import scrape_southampton
 # from scrapers.authorities.src080_st_helens                              import scrape_st_helens
@@ -302,7 +302,7 @@ SCRAPERS = {"SRC001": scrape_aberdeenshire
            # ,"SRC074": scrape_somerset
            # ,"SRC075": scrape_south_ayrshire
            # ,"SRC076": scrape_south_gloucestershire
-           # ,"SRC077": scrape_south_lanarkshire
+           ,"SRC077": scrape_south_lanarkshire
            # ,"SRC078": scrape_south_tyneside
            # ,"SRC079": scrape_southampton
            # ,"SRC080": scrape_st_helens
