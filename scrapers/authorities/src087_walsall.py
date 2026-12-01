@@ -2,8 +2,8 @@
 # -------------------------------------------- Overview --------------------------------------------
 
 # Retrieve Walsall school term and holiday dates from the council website.
-# The page contains one table per academic year, with columns for term starts,
-# half-term holidays and term ends.
+# Each academic year is published in a separate HTML table.
+# The academic year is held in the table caption.
 # Output is one row per event, retaining the published date wording.
 
 
@@ -35,10 +35,10 @@ OUTPUT_COLUMNS = [
 # -------------------------------------------- Helpers ---------------------------------------------
 
 def get_academic_year(text):
-    """Extract an academic year from heading text."""
+    """Extract an academic year from table caption text."""
 
     match = re.search(
-        r"\b(20\d{2})\s*[/\-]\s*(\d{2}|20\d{2})\b",
+        r"\b(20\d{2})\s*/\s*(\d{2}|20\d{2})\b",
         text
     )
 
@@ -59,16 +59,6 @@ def get_academic_year(text):
     return f"{start_year}/{str(end_year)[-2:]}"
 
 
-def normalise_header(text):
-    """Normalise table column headings for matching."""
-
-    return re.sub(
-        r"\s+",
-        " ",
-        text.strip().lower()
-    )
-
-
 def get_column_indices(table):
     """Identify the relevant columns from the table header."""
 
@@ -78,8 +68,8 @@ def get_column_indices(table):
         return None
 
     headers = [
-        normalise_header(cell.get_text(" ", strip=True))
-        for cell in header_row.find_all(["th", "td"])
+        cell.get_text(" ", strip=True).strip().lower()
+        for cell in header_row.find_all(["th", "td"], recursive=False)
     ]
 
     indices = {}
@@ -132,49 +122,38 @@ def scrape_walsall():
 
     soup = BeautifulSoup(response.text, "html.parser")
 
-    content = (
-        soup.find("main")
-        or soup.find("article")
-        or soup.body
-        or soup
-    )
-
     events = []
-    current_academic_year = None
 
-    # Process headings and tables in their original page order.
-    for element in content.find_all(
-        ["h1", "h2", "h3", "h4", "table"]
-    ):
+    for table in soup.find_all("table"):
 
-        if element.name in ["h1", "h2", "h3", "h4"]:
+        # The academic year is held in the table caption.
+        caption = table.find("caption")
 
-            heading = element.get_text(" ", strip=True)
-
-            academic_year = get_academic_year(heading)
-
-            if academic_year:
-                current_academic_year = academic_year
-
+        if caption is None:
             continue
 
-        if current_academic_year is None:
+        academic_year = get_academic_year(
+            caption.get_text(" ", strip=True)
+        )
+
+        if academic_year is None:
             continue
 
-        column_indices = get_column_indices(element)
+        column_indices = get_column_indices(table)
 
         if column_indices is None:
             continue
 
-        # Extract each term row from the academic-year table.
-        rows = element.find_all("tr")
-
-        for row in rows[1:]:
+        # Extract each term row.
+        for row in table.find_all("tr"):
 
             term = extract_cell_text(
                 row,
                 column_indices["term"]
             )
+
+            if term.strip().lower() == "term":
+                continue
 
             starts = extract_cell_text(
                 row,
@@ -199,7 +178,7 @@ def scrape_walsall():
             if starts:
                 events.append({
                     "SOURCE_ID": SOURCE_ID,
-                    "ACADEMIC_YEAR": current_academic_year,
+                    "ACADEMIC_YEAR": academic_year,
                     "AUTHORITY": AUTHORITY,
                     "EVENT_NAME": f"{term} Term Starts",
                     "RAW_DATE_TEXT": starts,
@@ -209,7 +188,7 @@ def scrape_walsall():
             if half_term:
                 events.append({
                     "SOURCE_ID": SOURCE_ID,
-                    "ACADEMIC_YEAR": current_academic_year,
+                    "ACADEMIC_YEAR": academic_year,
                     "AUTHORITY": AUTHORITY,
                     "EVENT_NAME": f"{term} Half Term Holiday",
                     "RAW_DATE_TEXT": half_term,
@@ -219,7 +198,7 @@ def scrape_walsall():
             if ends:
                 events.append({
                     "SOURCE_ID": SOURCE_ID,
-                    "ACADEMIC_YEAR": current_academic_year,
+                    "ACADEMIC_YEAR": academic_year,
                     "AUTHORITY": AUTHORITY,
                     "EVENT_NAME": f"{term} Term Ends",
                     "RAW_DATE_TEXT": ends,
@@ -229,7 +208,7 @@ def scrape_walsall():
     if not events:
         raise ValueError(
             "No Walsall term-date events were extracted. "
-            "Check the page structure and table headings."
+            "Check the table captions and column headings."
         )
 
     return pd.DataFrame(events, columns=OUTPUT_COLUMNS)
