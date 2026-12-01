@@ -82,7 +82,7 @@ from scrapers.authorities.src069_sandwell                               import s
 from scrapers.authorities.src070_scottish_borders                       import scrape_scottish_borders
 from scrapers.authorities.src071_sefton                                 import scrape_sefton
 # from scrapers.authorities.src072_sheffield                              import scrape_sheffield
-# from scrapers.authorities.src073_solihull                               import scrape_solihull
+from scrapers.authorities.src073_solihull                               import scrape_solihull
 # from scrapers.authorities.src074_somerset                               import scrape_somerset
 # from scrapers.authorities.src075_south_ayrshire                         import scrape_south_ayrshire
 # from scrapers.authorities.src076_south_gloucestershire                  import scrape_south_gloucestershire
@@ -298,7 +298,7 @@ SCRAPERS = {"SRC001": scrape_aberdeenshire
            ,"SRC070": scrape_scottish_borders
            ,"SRC071": scrape_sefton
            # ,"SRC072": scrape_sheffield
-           # ,"SRC073": scrape_solihull
+           ,"SRC073": scrape_solihull
            # ,"SRC074": scrape_somerset
            # ,"SRC075": scrape_south_ayrshire
            # ,"SRC076": scrape_south_gloucestershire
