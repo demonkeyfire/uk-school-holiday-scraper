@@ -100,7 +100,7 @@ from scrapers.authorities.src087_walsall                                import s
 # from scrapers.authorities.src088_waltham_forest                         import scrape_waltham_forest
 # from scrapers.authorities.src089_warrington                             import scrape_warrington
 # from scrapers.authorities.src090_warwickshire                           import scrape_warwickshire
-# from scrapers.authorities.src091_west_dunbartonshire                    import scrape_west_dunbartonshire
+from scrapers.authorities.src091_west_dunbartonshire                    import scrape_west_dunbartonshire
 # from scrapers.authorities.src092_west_lothian                           import scrape_west_lothian
 # from scrapers.authorities.src093_west_sussex                            import scrape_west_sussex
 # from scrapers.authorities.src094_wigan                                  import scrape_wigan
@@ -316,7 +316,7 @@ SCRAPERS = {"SRC001": scrape_aberdeenshire
            # ,"SRC088": scrape_waltham_forest
            # ,"SRC089": scrape_warrington
            # ,"SRC090": scrape_warwickshire
-           # ,"SRC091": scrape_west_dunbartonshire
+           ,"SRC091": scrape_west_dunbartonshire
            # ,"SRC092": scrape_west_lothian
            # ,"SRC093": scrape_west_sussex
            # ,"SRC094": scrape_wigan
