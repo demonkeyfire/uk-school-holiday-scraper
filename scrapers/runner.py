@@ -91,7 +91,7 @@ from scrapers.authorities.src077_south_lanarkshire                      import s
 # from scrapers.authorities.src079_southampton                            import scrape_southampton
 # from scrapers.authorities.src080_st_helens                              import scrape_st_helens
 from scrapers.authorities.src081_staffordshire                          import scrape_staffordshire
-# from scrapers.authorities.src082_stockport                              import scrape_stockport
+from scrapers.authorities.src082_stockport                              import scrape_stockport
 # from scrapers.authorities.src083_stockton_on_tees                       import scrape_stockton_on_tees
 # from scrapers.authorities.src084_sunderland                             import scrape_sunderland
 # from scrapers.authorities.src085_swansea                                import scrape_swansea
@@ -307,7 +307,7 @@ SCRAPERS = {"SRC001": scrape_aberdeenshire
            # ,"SRC079": scrape_southampton
            # ,"SRC080": scrape_st_helens
            ,"SRC081": scrape_staffordshire
-           # ,"SRC082": scrape_stockport
+           ,"SRC082": scrape_stockport
            # ,"SRC083": scrape_stockton_on_tees
            # ,"SRC084": scrape_sunderland
            # ,"SRC085": scrape_swansea
